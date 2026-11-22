@@ -2,66 +2,10 @@ import { esc, formatJapaneseCopy, fillArtworkHoles, recolorVehicleImage } from "
 import { avatarBuddy } from "../shared/avatars.js";
 import { localizeText } from "../shared/i18n.js";
 
-function resolveImage(ctx, value) {
-  if (!value) return null;
-  if (/^(?:data:|https?:|blob:)/i.test(value)) return value;
-  return ctx.repo.assetUrl(value);
-}
-
-function storedPage(value, fallback) {
-  if (typeof value === "string") return { ...fallback, image: value };
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    return { ...fallback, ...value };
-  }
-  return fallback;
-}
-
-// 絵本の元データ（content/books/*.json）は、写真や色ぬりでは絶対に書き換わらない
-// 唯一の「本当の元絵」。保存された originalPage がどんな経路で作られていても
-// （過去のバージョンの記録・保存の不具合など）、ここで見つかった元絵を最優先にすることで、
-// スクラッチボードに完成後の写真が紛れ込む余地をなくす。
-function canonicalPageImage(book, pageId) {
-  return book?.pages?.find((p) => p.id === pageId)?.image ?? null;
-}
-
-function originalPageFor(book, entry, page) {
-  const pageId = entry.kind === "story" ? page.id : entry.missionId;
-  const stored = storedPage(entry.originalPage, {
-    id: page.id,
-    type: page.type,
-    image: entry.kind === "story" ? (entry.image || page.image) : (entry.missionImage || page.image),
-  });
-  const canonicalImage = canonicalPageImage(book, pageId);
-  return canonicalImage ? { ...stored, image: canonicalImage } : stored;
-}
-
-function completedPageFor(ctx, memory, entry, page) {
-  const fallback = page.type === "story"
-    ? {
-        id: page.id,
-        type: "story",
-        image: page.image,
-        fillPhoto: entry.fillPhoto || (page.fillFrom ? memory.bookColorPhotos?.[page.fillFrom] : null),
-        colorFills: entry.colorFills ?? page.colorFills ?? null,
-      }
-    : {
-        id: page.id,
-        type: "mission",
-        image: entry.photoUrl || entry.missionImage || page.image,
-        photoUrl: entry.photoUrl || null,
-      };
-  return storedPage(entry.completedPage, fallback);
-}
-
 function pictureBookScene(ctx, memory, page, entry) {
-  const completedPage = completedPageFor(ctx, memory, entry, page);
-  const source = resolveImage(ctx, completedPage.image || page.image);
-  // book-niji は colorFills が各ページ自身の透明部分へ写真を入れる。
-  // 別ページの完成画像を下に重ねると、撮影した位置と絵の位置がずれる。
-  const fillPhoto = memory.bookId === "book-niji"
-    ? null
-    : completedPage.fillPhoto || (page.fillFrom ? memory.bookColorPhotos?.[page.fillFrom] : null);
-  const colorFills = (completedPage.colorFills ?? []).filter((fill) => memory.bookColorPhotos?.[fill.from]);
+  const source = ctx.repo.assetUrl(page.image);
+  const fillPhoto = entry?.fillPhoto || (page.fillFrom ? memory.bookColorPhotos?.[page.fillFrom] : null);
+  const colorFills = (page.colorFills ?? []).filter((fill) => memory.bookColorPhotos?.[fill.from]);
   return `
     <div class="storybook-scene${colorFills.length ? " has-book-color" : ""}"
       ${colorFills.length ? `data-memory-color data-memory-source="${source}" data-memory-fills='${esc(JSON.stringify(colorFills))}'` : ""}>
@@ -83,6 +27,13 @@ function pictureBookPages(ctx, memory, book, bookmarkButton) {
       const match = entriesByKey.get(key);
       if (!match) return "";
       const { entry, index } = match;
+      // にじいろ絵本の絵本表示は、色が入ったあとの挿絵のページだけを出す。
+      // 色の入っていない挿絵と、撮影ミッションのページ（「まだまっしろ」の文）は出さない。
+      if (memory.bookId === "book-niji") {
+        const colored = page.type === "story"
+          && (page.colorFills ?? []).some((fill) => memory.bookColorPhotos?.[fill.from]);
+        if (!colored) return "";
+      }
       if (page.type === "story") {
         return `
       <article class="storybook-page">
@@ -92,12 +43,10 @@ function pictureBookPages(ctx, memory, book, bookmarkButton) {
       </article>`;
       }
       const image = entry.photoUrl || ctx.repo.assetUrl(entry.missionImage) || ctx.repo.assetUrl(page.image);
-      const completedPage = completedPageFor(ctx, memory, entry, page);
-      const completedImage = resolveImage(completedPage.photoUrl || completedPage.image || page.image);
       return `
       <article class="storybook-page storybook-page--mission">
         ${bookmarkButton(index, "写真")}
-        <img class="storybook-mission-image" src="${esc(completedImage || image)}" alt="">
+        <img class="storybook-mission-image" src="${esc(image)}" alt="">
         <p class="storybook-text">${formatJapaneseCopy(page.text)}</p>
         ${page.prompt ? `<p class="storybook-prompt">${formatJapaneseCopy(page.prompt)}</p>` : ""}
       </article>`;
@@ -107,9 +56,8 @@ function pictureBookPages(ctx, memory, book, bookmarkButton) {
 
 export const DiaryScreen = {
   render(ctx, { memory, fromPlay }) {
-    const book = ctx.repo.book(memory.bookId);
     // ページ背景にはその絵本の表紙をぼかして敷く
-    const cover = ctx.repo.assetUrl(book?.cover);
+    const cover = ctx.repo.assetUrl(ctx.repo.book(memory.bookId)?.cover);
     const bookmarkButton = (entryIndex, label) => {
       const bookmarked = ctx.session.isMemoryBookmarked(memory.id, entryIndex);
       return `<button type="button" class="memory-bookmark${bookmarked ? " is-active" : ""}"
@@ -117,35 +65,41 @@ export const DiaryScreen = {
         aria-label="${bookmarked ? "お気に入りをはずす" : `${esc(label)}をお気に入りに追加`}"
         title="${bookmarked ? "お気に入りをはずす" : "お気に入りに追加"}">${bookmarked ? "★" : "☆"}</button>`;
     };
+    const photoChoice = (photoUrl) => `
+      <div class="photo-scene">
+        <img src="${photoUrl}" alt="しゃしんを はった えほん">
+      </div>`;
     const scratchboardEntries = memory.entries.map((e, entryIndex) => {
-      const page = e.originalPage || e.completedPage || {
-        id: e.kind === "story" ? e.image : e.missionId,
-        type: e.kind,
-        image: e.kind === "story" ? e.image : e.missionImage,
-      };
-      const originalPage = originalPageFor(book, e, page);
-      const originalImage = resolveImage(ctx, originalPage.image);
+      const colorFills = (e.colorFills ?? []).filter((fill) => memory.bookColorPhotos?.[fill.from]);
+      const hasColorFills = colorFills.length > 0;
       // おはなしの挿絵は1枚の絵として見せる（キャプションなし）。
-      // スクラッチボードでは、完成後の写真・色レイヤーを一切重ねず、元画像だけを見せる。
+      // 挿絵に透明な部分（くるま・おうち）があるページは、おはなし画面と同じように
+      // こどもの写真をうしろに敷く。敷かないと、そこだけ色のない絵のままになる。
       if (e.kind === "story") {
         return `
       <div class="diary-entry">
         ${bookmarkButton(entryIndex, "挿絵")}
-        <div class="diary-scene">
-          <img class="art" src="${esc(originalImage || "")}" alt="">
+        <div class="diary-scene${hasColorFills ? " has-book-color" : ""}"${hasColorFills ? ` data-memory-color data-memory-source="${ctx.repo.assetUrl(e.image)}" data-memory-fills='${esc(JSON.stringify(colorFills))}'` : ""}>
+          ${e.fillPhoto ? `<img class="fill" src="${e.fillPhoto}" alt="">` : ""}
+          <img class="art" src="${ctx.repo.assetUrl(e.image)}" alt="">
+          ${colorFills.map((_, i) => `<img class="book-color-art" data-memory-color-layer data-memory-fill-index="${i}" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="">`).join("")}
         </div>
       </div>`;
       }
-      // ミッションも、写真を貼る前の元ページだけを表示する。
+      // 写真がないときは、そのミッションの挿絵（撮影画面に出ていた絵）を代わりに見せる
+      const fallback = ctx.repo.assetUrl(e.missionImage) || cover;
       return `
       <div class="diary-entry">
         ${bookmarkButton(entryIndex, "写真")}
-        <div class="photo-scene scratchboard-original-scene">
-          <img src="${esc(originalImage || cover || "")}" alt="しゃしんを はるまえの えほん">
-        </div>
+        ${e.photoUrl
+          ? photoChoice(e.photoUrl)
+          : `<div class="no-photo"${fallback ? ` style="background-image:url('${fallback}')"` : ""}>
+               <span class="no-photo-label"><span class="camera-icon" aria-hidden="true"></span> しゃしんなし</span>
+             </div>`}
         <p class="diary-caption">${esc(e.caption)}</p>
       </div>`;
     }).join("") || `<p class="empty">きろくが ありません</p>`;
+    const book = ctx.repo.book(memory.bookId);
     const pictureBookEntries = book
       ? pictureBookPages(ctx, memory, book, bookmarkButton)
       : `<p class="empty">きろくが ありません</p>`;

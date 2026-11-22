@@ -150,11 +150,7 @@ export const MissionScreen = {
       ctx.session.recordPlay(page.id, { started: true }, { domains: page.developmentDomains ?? [] });
       openMissionCamera(ctx, page, {
       onGuidedCapture: async (dataUrl, guide) => {
-        await completeMissionPhoto(ctx, page, dataUrl, {
-          captureWindow: guide.frame,
-          captureMask: guide.mask,
-          captureFullMask: guide.fullMask,
-        });
+        await completeMissionPhoto(ctx, page, dataUrl, { captureWindow: guide.frame });
         ctx.notify?.("しゃしんを 保存したよ！");
         ctx.go("ACHIEVE", { page });
       },

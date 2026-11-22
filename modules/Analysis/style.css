@@ -344,7 +344,7 @@
   text-anchor: middle;
 }
 
-/* ---------- 特性リスト ---------- */
+/* ---------- 個性リスト ---------- */
 .trait-list {
   display: flex;
   flex-direction: column;
@@ -724,8 +724,8 @@ body.night-theme .analysis-work-style-copy small {
 .analysis-screen--demo .analysis-next-card,
 .analysis-screen--demo .analysis-history { display: none; }
 .analysis-screen--demo .demo-panel { order: 1; }
-.analysis-screen--demo .analysis-chart-card { order: 2; }
-.analysis-screen--demo .demo-flow { order: 3; }
+.analysis-screen--demo .demo-flow { order: 2; }
+.analysis-screen--demo .analysis-chart-card { order: 3; }
 .analysis-screen--demo .analysis-traits-card { order: 4; }
 .analysis-screen--demo .analysis-work-style-card { order: 5; }
 .analysis-screen--demo .analysis-disclaimer { order: 9; }
@@ -762,18 +762,15 @@ body.night-theme .analysis-work-style-copy small {
 @keyframes flowGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .analysis-screen--demo .demo-note,
 .analysis-screen--demo .demo-thumbs { display: none; }
-/* 画面が広いとき（PC で収録するとき）は、結果と分析のようすを横に並べる */
+/* 画面が広いときも、分析のようすを Big Five（結果）より上に出す */
 @media (min-width: 900px) {
-  .screen.analysis-screen--demo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; column-gap: 18px; }
-  .analysis-screen--demo > * { grid-column: 1 / -1; }
-  .analysis-screen--demo .analysis-chart-card,
-  .analysis-screen--demo .analysis-traits-card,
-  .analysis-screen--demo .analysis-work-style-card { grid-column: 1; }
-  .analysis-screen--demo .analysis-chart-card { grid-row: 5; }
-  .analysis-screen--demo .analysis-traits-card { grid-row: 6; }
-  .analysis-screen--demo .analysis-work-style-card { grid-row: 7; }
-  .analysis-screen--demo .demo-flow { grid-column: 2; grid-row: 5 / span 3; }
-  .analysis-screen--demo .analysis-disclaimer { grid-row: 8; }
+  .screen.analysis-screen--demo { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .analysis-screen--demo > * { grid-column: 1; }
+  .analysis-screen--demo .demo-flow { grid-row: 5; }
+  .analysis-screen--demo .analysis-chart-card { grid-row: 6; }
+  .analysis-screen--demo .analysis-traits-card { grid-row: 7; }
+  .analysis-screen--demo .analysis-work-style-card { grid-row: 8; }
+  .analysis-screen--demo .analysis-disclaimer { grid-row: 9; }
 }
 
 .analysis-confidence { margin: 8px 0 0; font-size: 13px; color: #6c7b70; line-height: 1.6; }
