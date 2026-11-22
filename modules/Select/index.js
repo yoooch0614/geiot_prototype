@@ -30,8 +30,8 @@ const PARENT_GUIDE_STEPS = [
     image: "assets/scene-meadow.svg",
     type: "tap",
     target: "分析",
-    title: "特性分析を確認",
-    action: "「子どもの特性分析」を選択",
+    title: "個性分析を確認",
+    action: "「子どもの個性分析」を選択",
     text: "お子さまの活動傾向を確認できます",
     focus: '[data-go="ANALYSIS"]',
   },
@@ -193,7 +193,7 @@ export const SelectScreen = {
     const parentActions = isParentMode ? `
       <div class="select-toolbar">
         <button class="select-action" data-go="PARENT">活動履歴</button>
-        <button class="select-action" data-go="ANALYSIS">子どもの特性分析</button>
+        <button class="select-action" data-go="ANALYSIS">子どもの個性分析</button>
         <button class="select-action" data-parent-guide>操作方法</button>
       </div>` : "";
     const memoryActions = isMemoryView ? `
